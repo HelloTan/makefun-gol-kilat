@@ -1,91 +1,88 @@
-// Keyboard and pointer input. Held keys give a steering vector; one-shot presses (pass,
-// shoot, start or restart, pause) are queued as bit flags and taken once by the loop, so a
-// press between two frames is never lost and never counted twice. The mouse aims passes:
-// a pass goes toward the pointer, a click passes at once.
+// Gol Kilat — keyboard + mouse input, with edge detection.
+// The simulation polls `held` every step and consumes `pressed`
+// once, so a tap of J or K fires exactly one pass or shot.
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
-export const ACTION_PASS = 4;
-export const ACTION_SHOOT = 8;
+const MOVE_KEYS = {
+  KeyW: 'up',
+  ArrowUp: 'up',
+  KeyS: 'down',
+  ArrowDown: 'down',
+  KeyA: 'left',
+  ArrowLeft: 'left',
+  KeyD: 'right',
+  ArrowRight: 'right',
+};
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const UP = new Set(['ArrowUp', 'KeyW']);
-const DOWN = new Set(['ArrowDown', 'KeyS']);
-const SPRINT = new Set(['ShiftLeft', 'ShiftRight']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
-const PASS = new Set(['KeyJ', 'KeyX']);
-const SHOOT = new Set(['KeyK', 'KeyC']);
-
-export function createInput(target) {
-  const keys = new Set();
-  let actions = 0;
-  // Pointer position in canvas CSS pixels, converted to logical pitch pixels by the caller.
-  let pointerX = 0;
-  let pointerY = 0;
-  let pointerSeen = false;
-
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code) || RIGHT.has(event.code) || UP.has(event.code) || DOWN.has(event.code) || SPRINT.has(event.code)) {
-      keys.add(event.code);
-    } else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else if (PASS.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PASS;
-    } else if (SHOOT.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_SHOOT;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    keys.delete(event.code);
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    keys.clear();
-  });
-  target.addEventListener('pointermove', (event) => {
-    const rect = target.getBoundingClientRect();
-    pointerX = event.clientX - rect.left;
-    pointerY = event.clientY - rect.top;
-    pointerSeen = true;
-  });
-  target.addEventListener('pointerdown', (event) => {
-    const rect = target.getBoundingClientRect();
-    pointerX = event.clientX - rect.left;
-    pointerY = event.clientY - rect.top;
-    pointerSeen = true;
-    // A click is a pass toward the pointer, and also confirms on the title screen.
-    actions |= ACTION_PASS | ACTION_CONFIRM;
-  });
-
-  function hasAny(set) {
-    for (const code of set) if (keys.has(code)) return true;
-    return false;
-  }
-
+export function createInput() {
   return {
-    /** Steering vector, each component -1, 0 or 1, normalised by the caller. */
+    held: new Set(), // directions + 'sprint' while held
+    pressed: new Set(), // one-shot actions, consumed by the loop
+    mouse: { x: 0, y: 0, inside: false },
+    attach(target) {
+      target.addEventListener('keydown', (event) => {
+        const dir = MOVE_KEYS[event.code];
+        if (dir) {
+          this.held.add(dir);
+          event.preventDefault();
+        } else if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+          this.held.add('sprint');
+        } else if (event.code === 'Space' || event.code === 'KeyK') {
+          if (!event.repeat) this.pressed.add('shoot');
+          event.preventDefault();
+        } else if (event.code === 'KeyJ') {
+          if (!event.repeat) this.pressed.add('pass');
+        } else if (event.code === 'KeyP' || event.code === 'Escape') {
+          if (!event.repeat) this.pressed.add('pause');
+        }
+      });
+      target.addEventListener('keyup', (event) => {
+        const dir = MOVE_KEYS[event.code];
+        if (dir) this.held.delete(dir);
+        if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+          this.held.delete('sprint');
+        }
+      });
+      target.addEventListener('blur', () => this.held.clear());
+    },
+    attachMouse(canvas) {
+      canvas.addEventListener('mousemove', (event) => {
+        const rect = canvas.getBoundingClientRect();
+        this.mouse.x = ((event.clientX - rect.left) / rect.width) * canvas.width;
+        this.mouse.y = ((event.clientY - rect.top) / rect.height) * canvas.height;
+        this.mouse.inside = true;
+      });
+      canvas.addEventListener('mousedown', (event) => {
+        if (event.button === 0) this.pressed.add('pass');
+      });
+      canvas.addEventListener('mouseleave', () => {
+        this.mouse.inside = false;
+      });
+    },
+    // Aim point for a pass: the mouse when it is over the pitch,
+    // otherwise straight toward the goal the team attacks.
+    aimPoint(fromX, fromY, attackDir) {
+      if (this.mouse.inside) return { x: this.mouse.x, y: this.mouse.y };
+      return { x: fromX + attackDir * 400, y: fromY };
+    },
     moveVector() {
-      const x = (hasAny(RIGHT) ? 1 : 0) - (hasAny(LEFT) ? 1 : 0);
-      const y = (hasAny(DOWN) ? 1 : 0) - (hasAny(UP) ? 1 : 0);
+      let x = 0;
+      let y = 0;
+      if (this.held.has('left')) x -= 1;
+      if (this.held.has('right')) x += 1;
+      if (this.held.has('up')) y -= 1;
+      if (this.held.has('down')) y += 1;
+      if (x !== 0 && y !== 0) {
+        x *= Math.SQRT1_2;
+        y *= Math.SQRT1_2;
+      }
       return { x, y };
     },
-    sprinting() {
-      return hasAny(SPRINT);
-    },
-    /** Pointer position in canvas CSS pixels, or null before the pointer moves. */
-    pointer() {
-      return pointerSeen ? { x: pointerX, y: pointerY } : null;
-    },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
+    consume(action) {
+      if (this.pressed.has(action)) {
+        this.pressed.delete(action);
+        return true;
+      }
+      return false;
     },
   };
 }

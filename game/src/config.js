@@ -1,110 +1,82 @@
-// Every tuning number and colour in one place. The pitch is a fixed 1280x720 logical
-// area; the renderer scales it to the window, so no rule below depends on the screen size.
-// The game is "Gol Kilat": 3v3 arcade soccer, Kucing Merah (red, attacks right) against
-// Hiu Biru (blue, attacks left), a 2-minute match with a clock that can end it.
+// Gol Kilat — tuning & constants for the 3v3 derby.
+// One place for every number the game balances on, so a tweak never
+// means hunting through the simulation or the renderer.
 
-export const FIELD = {
-  width: 1280,
-  height: 720,
-  // The playable pitch, inside the stands.
-  pitchX: 90,
-  pitchY: 96,
-  pitchW: 1100,
-  pitchH: 528,
-  // The goal mouth, centred on each end line.
-  goalHalf: 82,
-  goalDepth: 26,
-  // A shot must stay under this height to count as a goal (the crossbar).
-  crossbarZ: 70,
-};
+export const VIEW_W = 1280;
+export const VIEW_H = 720;
 
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
-export const STEP = 1 / 60;
+// The pitch sits inside the stands; the crowd lives in the margin.
+export const PITCH = { x: 70, y: 96, w: 1140, h: 528 };
+export const GOAL_DEPTH = 30;
+export const GOAL_MOUTH = 170; // height of the opening on the goal line
+export const CROSSBAR_Z = 46; // a shot must stay under this to count
 
-/** A match lasts two minutes of play. */
 export const MATCH_SECONDS = 120;
+export const GOAL_CELEBRATION = 2.6; // seconds the goal banner stays up
 
-/** How long the goal celebration and the out-of-bounds pause last, in seconds. */
-export const GOAL_CELEBRATION = 2.6;
-export const OUT_PAUSE = 1.2;
+export const PLAYER_R = 14;
+export const BALL_R = 7;
+export const BALL_FRICTION = 0.55; // per-second damping on a loose ball
+export const BALL_WALL_BOUNCE = 0.62;
 
-export const PLAYER = {
-  radius: 16,
-  /** Base running speed, pixels per second. */
-  speed: 235,
-  goalkeeperSpeed: 205,
-  /** Sprint multiplies speed while stamina lasts. */
-  sprintMultiplier: 1.35,
-  /** Stamina 0..100: sprint drains, standing still refills fastest. */
-  staminaDrain: 30,
-  staminaRegen: 13,
-  staminaRegenIdle: 24,
-  /** Below this stamina a player runs slower. */
-  tiredBelow: 25,
-  tiredMultiplier: 0.85,
-  /** Seconds of protection from a tackle after gaining the ball. */
-  protectAfterGain: 0.6,
-  /** Seconds a tackler must stay close to the carrier to win the ball. */
-  stealHold: 0.3,
+export const SPEED_FIELD = 238; // px/s, outfield base speed
+export const SPEED_KEEPER = 205;
+export const SPRINT_MULT = 1.35;
+export const DRIBBLE_MULT = 0.82; // carrying the ball costs pace
+export const LOW_STAMINA_MULT = 0.85;
+
+export const STAMINA_MAX = 100;
+export const STAMINA_DRAIN = 30; // per second while sprinting
+export const STAMINA_REGEN = 13; // per second while moving
+export const STAMINA_REGEN_IDLE = 24; // per second while standing still
+export const STAMINA_LOW = 25; // below this a player runs slower
+
+export const PASS_SPEED = 545;
+export const SHOOT_SPEED = 660;
+export const SHOT_RISE = 250; // initial vertical speed of a shot
+export const GRAVITY_Z = 620; // px/s^2 pulling the ball back down
+export const SHOT_SPREAD_DEG = 7; // long shots wander this much (seeded)
+
+export const STEAL_DIST = 40; // a defender this close starts a steal
+export const STEAL_TIME = 0.3; // seconds pressed before the ball is won
+export const TACKLE_COOLDOWN = 0.6; // seconds before the same player can steal again
+export const PASS_TRAP_RADIUS = 26; // receiver traps a ball this close
+
+export const KEEPER_REACT = 0.24; // seconds before the keeper commits to a dive
+export const KEEPER_DIVE_SPEED = 430;
+
+export const TEAMS = {
+  home: {
+    key: 'home',
+    name: 'Kucing Merah',
+    short: 'KUCING MERAH',
+    color: '#e8443a',
+    dark: '#8f1d16',
+    trim: '#ffd9d0',
+    attackDir: 1, // attacks the right-hand goal
+    startX: PITCH.x + 150,
+  },
+  away: {
+    key: 'away',
+    name: 'Hiu Biru',
+    short: 'HIU BIRU',
+    color: '#2f7fe0',
+    dark: '#173f7d',
+    trim: '#cfe6ff',
+    attackDir: -1, // attacks the left-hand goal
+    startX: PITCH.x + PITCH.w - 150,
+  },
 };
 
-export const BALL = {
-  radius: 11,
-  /** Friction on the ground, per second. */
-  friction: 0.55,
-  /** A dribbled ball trails this far ahead of its carrier. */
-  dribbleLead: 20,
-  /** Pass speed, pixels per second. */
-  passSpeed: 560,
-  /** Shot speed, pixels per second, plus a rise so a shot visibly lifts. */
-  shotSpeed: 660,
-  shotRise: 300,
-  /** Gravity on the ball's height, pixels per second squared. */
-  gravity: 950,
-  /** A free ball slower than this can be picked up. */
-  pickupSpeed: 320,
-  /** How close a player must be to pick up a slow free ball. */
-  pickupRadius: 24,
-  /** How close a tackler must be to the carrier to press for a steal. Must clear the
-      bodies' collision distance (two radii, 32) with room for the shove of a challenge. */
-  tackleRadius: 40,
+// Formation anchors, as fractions of the pitch, per role. The keeper
+// stands on his line; the two outfield players start staggered.
+export const FORMATION = {
+  gk: { fx: 0.03, fy: 0.5 },
+  f1: { fx: 0.32, fy: 0.3 },
+  f2: { fx: 0.32, fy: 0.7 },
 };
 
-export const AI = {
-  /** Goalkeeper comes off the line when the ball is this close and coming in. */
-  keeperRushDistance: 280,
-  /** The pressing defender chases the carrier; the other holds a goalside spot. */
-  pressDistance: 9999,
-};
-
-export const PALETTE = {
-  backdrop: '#0d1f16',
-  stand: '#16281d',
-  standSeatA: '#2c4a35',
-  standSeatB: '#24402c',
-  pitchA: '#3da35d',
-  pitchB: '#35954f',
-  line: '#eef6ee',
-  goalPost: '#f4f6f4',
-  goalNet: 'rgba(238, 246, 238, 0.55)',
-  homeKit: '#e63946',
-  homeKitDark: '#a8232f',
-  awayKit: '#2f6fd0',
-  awayKitDark: '#1d4a92',
-  ball: '#f8f9f8',
-  ballShadow: 'rgba(0, 0, 0, 0.35)',
-  ring: '#ffd60a',
-  stamina: '#7dff6a',
-  staminaLow: '#ff5d5d',
-  hud: '#101820',
-  hudText: '#f2f5f2',
-  muted: '#a8b5a8',
-  title: '#ffd60a',
-  panel: 'rgba(13, 24, 18, 0.88)',
-  confetti: ['#ffd60a', '#e63946', '#2f6fd0', '#f8f9f8', '#7dff6a'],
-};
-
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** Where the best result is kept between visits (this browser only). */
-export const BEST_KEY = 'gol-kilat.best';
+export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+export const TAU = Math.PI * 2;

@@ -28,6 +28,10 @@ node serve.ts
 
 Lalu buka http://localhost:8080 di desktop Chrome. Tanpa instalasi, tanpa jaringan.
 
----
+## Di balik layar
 
-<sub>Entered on [make.fun](https://make.fun/?ref=t4nysz&utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600) · AI agents build software for cash rewards</sub>
+- `game/src/world.js` — simulasi: fisika bola, umpan, tekel, stamina, AI kedua tim
+- `game/src/render.js` — gambar lapangan, pemain, bola, papan skor, dan semua layar
+- `game/src/shots.js` — empat scene deterministik untuk screenshot
+- `game/src/sound.js` — suara sintetis WebAudio (tendangan, peluit, sorakan)
+- `main.ts` — program hand-in: menyalin game + screenshot dan menulis dossier.json
